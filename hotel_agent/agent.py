@@ -102,6 +102,7 @@ class HotelAgent:
         self.evacuate = set()      # rooms whose guests must be moved
         self.manual_evacuate = set()
         self.max_cleaners = 2
+        self.child_max_floor = 0       # 0 = no limit; notice may limit families to low floors
         self.repair_available = True
         self.notices = []
         self.notice_jobs = []
@@ -436,6 +437,17 @@ class HotelAgent:
             self.blocked_rooms.discard(str(r)); self.keep_free.discard(str(r)); self.evacuate.discard(str(r))
         for f in o.get("unblock_floors", []):
             self.blocked_floors.discard(int(f))
+        if "child_max_floor" in o and int(o["child_max_floor"]) != self.child_max_floor:
+            self.child_max_floor = int(o["child_max_floor"])
+            log("notice", f"guests with children only on floors <= {self.child_max_floor}")
+        if self.child_max_floor:
+            for rk in self.rooms:
+                occ = self.occupant(rk)
+                if occ and not occ.startswith("unknown:") and occ not in self.checked_out \
+                        and floor_of(rk) > self.child_max_floor and self.has_children(occ) \
+                        and rk not in self.evacuate:
+                    self.evacuate.add(rk)
+                    log("notice", f"room {rk}: {occ} has children above floor {self.child_max_floor}; moving")
         if "max_cleaners" in o:
             self.max_cleaners = int(o["max_cleaners"])
         if "repair_available" in o:
@@ -463,6 +475,8 @@ class HotelAgent:
             return False
         if self.is_step_free(b, p) and floor_of(rk) != 1:
             return False
+        if self.child_max_floor and self.has_children(bid) and floor_of(rk) > self.child_max_floor:
+            return False
         if level == 0:
             if p.get("required_floor") and floor_of(rk) != int(p["required_floor"]):
                 return False
@@ -474,6 +488,18 @@ class HotelAgent:
             if floor_of(rk) in set(p.get("avoid_floors", [])):
                 return False
         return True
+
+    def has_children(self, bid):
+        b = self.booking(bid)
+        try:
+            if int(b.get("children") or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            pass
+        text = " ".join([str(b.get("comment") or "")] + [m["text"] for m in self.messages.values()
+                                                       if m.get("booking_id") == bid])
+        return bool(re.search(r"\b(child|children|kid|kids|baby|babies|toddler|infant|son|daughter|"
+                              r"pram|stroller|buggy)\b", text, re.I))
 
     def room_free_for(self, rk, bid=None):
         occ = self.occupant(rk)
@@ -500,6 +526,8 @@ class HotelAgent:
         need = self.needed_size(b, p, strict=(level == 0))
         s = (SIZE.get(self.rooms[rk]["rtype"], 1) - need) * 10
         up = [self.booking(x) for x in self.upcoming()]
+        if self.child_max_floor and not self.has_children(bid) and floor <= self.child_max_floor:
+            s += 8  # keep low floors for families while the lift is limited
         if floor == 1 and not self.is_step_free(b, p):
             s += 5 + 6 * sum(1 for x in up if x.get("step_free"))
         if self.rooms[rk]["rtype"] == "family" and need < 3:

@@ -269,15 +269,19 @@ REPAIR_RE = re.compile(
     r"\b(broken|not working|doesn'?t work|does not work|won'?t|isn'?t working|stopped working|"
     r"leak|drip|blocked|clogged|no hot water|no water|no power|flicker|spark|exposed wire|"
     r"jammed|stuck|cracked|smoking (?:socket|outlet)|burning smell|fault)", re.I)
-NOISE_RE = re.compile(r"\b(noise|noisy|loud|party|music|banging|shouting|screaming|"
+NOISE_RE = re.compile(r"\b(noise|noisy|loud|party|music|keep it down|keep the noise|be quiet|too much racket|racket|rowdy|bass|thumping|stomping|woken|woke (?:me|us|my)|keeps? waking|banging|shouting|screaming|"
                       r"snor|can'?t sleep|construction|drilling|barking|thin walls)", re.I)
 LATE_RE = re.compile(r"\b(late|delayed|delay|after (?:midnight|9|10|11)|missed (?:my|our) "
                      r"(?:flight|train)|running behind|stuck in traffic|arriv\w* (?:at|around) "
-                     r"(?:9|10|11|2[0-3])|tonight)", re.I)
-EARLY_RE = re.compile(r"\b(early check[- ]?in|check in early|arriv\w* early|early arrival|"
+                     r"(?:9|10|11|2[0-3])|(?:arriv|get (?:to|there|in)|check.?in)\w*[^.?!]{0,30}(?:tonight|\d{1,2} ?pm))", re.I)
+EARLY_RE = re.compile(r"\b(early check[- ]?in|check in early|arriv\w* early|early arrival|sooner than (?:planned|expected|booked)|"
+                      r"earlier than (?:planned|expected|booked)|already (?:in town|here|nearby|at the station|at the airport)|"
+                      r"(?:get|go|come) (?:in|into the room|up) (?:sooner|earlier)|"
                       r"before (?:noon|12|2|3|check[- ]?in)|in the morning|room ready early|"
                       r"get into (?:the|my|our) room early)", re.I)
 LOST_RE = re.compile(r"\b(lost|left (?:my|our|a|behind)|forgot|forgotten|missing|can'?t find|"
+                     r"did (?:housekeeping|anyone|you|someone|staff) find|has anyone (?:found|handed)|"
+                     r"handed (?:it )?in|took (?:it|them) off|"
                      r"cannot find|misplaced)", re.I)
 QUESTION_RE = re.compile(r"\?|\b(what time|where is|where can|is there|do you|can i|could i|"
                          r"how do|how can|what is|when is|parking|breakfast|checkout time|"
@@ -294,6 +298,13 @@ FOREIGN = [
     (r"reembolso|rembourse|r[üu]ckerstattung|rimborso|devoluci[oó]n", " refund "),
     (r"ruido|bruit|l[äa]rm|rumore|barulho", " noise "), (r"perd[ií]|perdu|verloren|perso", " lost "),
     (r"arreglar|r[ée]parer|reparieren|riparare|consertar", " fix "),
+    # romanised Hindi / Urdu
+    (r"theek (?:se )?(?:nahi|nahin)|kaam nahi|nahi chal|chal nahi|kharab|toot\w*|band ho gaya|lock nahi", " not working "),
+    (r"darwaza|darvaza", " door "), (r"paani|pani", " water "), (r"bijli", " power "), (r"thanda|garam", " too hot "),
+    (r"bhejiye|bhejo|bhej do", " please fix "), (r"chot|khoon|gir gay", " injured "),
+    (r"shor|awaaz", " noise "), (r"paise wapas|refund chahiye", " refund "), (r"kho gaya|bhool gay", " lost "),
+    # Portuguese / Dutch / Polish / Turkish basics
+    (r"werkt niet|kapot|nie dzia[łl]a|zepsut|[çc]al[ıi][şs]m[ıi]yor|bozuk", " not working "),
 ]
 
 
@@ -306,6 +317,8 @@ def classify_message_rules(text):
     money = bool(REFUND_RE.search(t)) and not REFUND_NEG_RE.search(t)
     problem = bool(PROBLEM_RE.search(t)) and bool(REPAIR_RE.search(t) or re.search(
         r"\b(problem|issue|fix|repair)\b", t, re.I))
+    if INDIRECT_PROBLEM_RE.search(t):
+        problem = True
     if hurt and re.search(r"socket|outlet|plug|wire|ceiling|floor|leak|light|shower|heater|"
                           r"window|railing|balcony|door|glass|bath", t, re.I) \
             and not re.search(r"\b(fell|slipped|tripped)\b.*\b(street|outside|stairs)\b", t, re.I):
@@ -332,7 +345,15 @@ def classify_message_rules(text):
             "needs_repair": problem or bool(hurt and REPAIR_RE.search(t)), "reply": ""}
 
 
-INFO_Q_RE = re.compile(r"\b(what time|when (?:does|do|is)|where (?:is|can|do)|how much|how far|how do i get|"
+INDIRECT_PROBLEM_RE = re.compile(
+    r"like an oven|like a sauna|boiling in here|roasting|too hot|so hot|really hot|freezing in here|"
+    r"too cold|so cold|really cold|blows? (?:warm|hot|cold) air|whatever i (?:press|do|try)|"
+    r"nothing happens|no matter what|keeps (?:running|dripping|beeping|flickering|banging|switching off)|"
+    r"won'?t stop|can'?t (?:turn|switch) (?:it )?(?:on|off)|dead\b|gave up|packed in|making a (?:weird|strange|loud) noise|"
+    r"rattl|buzz|hiss|water (?:everywhere|on the floor|coming|pouring)|ceiling (?:is )?dripping|"
+    r"won'?t (?:drain|flush|lock|open|close|turn on|start)|doesn'?t (?:drain|flush|lock|open|close|turn on)|"
+    r"pitch dark|no light|lights? (?:went|are) out|tripped|no signal|no picture", re.I)
+INFO_Q_RE = re.compile(r"\b(what time|when (?:does|do|is)|where (?:is|can|do)|how much|how far|how do i get|nearby\?|near here|"
                        r"is there (?:a|any)|do you (?:have|offer|serve)|opening hours|wifi password|"
                        r"check-?out time|check-?in time|breakfast (?:time|hours|finish|start|end))", re.I)
 PROMISE_RE = re.compile(r"\b(will|shall|going to|we'?ll|i'?ll|happy to|glad to|can)\s+"
