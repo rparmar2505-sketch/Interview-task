@@ -1,0 +1,9 @@
+{
+  "blocked_rooms": [],
+  "blocked_floors": [],
+  "unblock_rooms": [],
+  "unblock_floors": [],
+  "keep_free_rooms": [],
+  "evacuate_rooms": [],
+  "manual_assign": []
+}
